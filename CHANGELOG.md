@@ -14,6 +14,7 @@ All notable changes to Octavo. The format follows [Keep a Changelog](https://kee
 - The match count stops at 1000+ on very long documents
 
 ### Fixed
+- Task boxes in the reading view can be ticked when the item's text starts with formatting, a link or code
 - Windows' list of installed apps shows the right publisher for Octavo instead of "github"
 
 ## [0.6.0] - 2026-11-10
