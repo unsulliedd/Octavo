@@ -6,11 +6,15 @@ type Mdast = { type: string; checked?: boolean | null; position?: { start: { off
 
 const BOX = /^\[[ xX]\]$/;
 
-/** Where the `[ ]`, `[x]` or `[X]` before a task item's text starts: `text` is where the text starts. */
+/**
+ * Where the `[ ]`, `[x]` or `[X]` before a task item's text starts: `text` is where the text starts. When the
+ * text starts with formatting, the parser leaves `text` on the box itself.
+ */
 function boxBefore(md: string, text: number) {
   let end = text;
   while (end > 0 && /[\s>]/.test(md[end - 1])) end--;
-  return BOX.test(md.slice(end - 3, end)) ? end - 3 : undefined;
+  if (BOX.test(md.slice(end - 3, end))) return end - 3;
+  return BOX.test(md.slice(text, text + 3)) ? text : undefined;
 }
 
 /**
