@@ -43,6 +43,11 @@ test("offsets survive raw HTML elsewhere in the document", async () => {
   expect(await boxesAt(md)).toEqual(["[ ]", "[x]"]);
 });
 
+test("items whose text starts with formatting, a link or code have their box found", async () => {
+  const md = "- [ ] **Best fit** on\n- [x] *a*\n- [ ] `b`\n- [ ] [c](d)\n- [ ] [ ] e\n";
+  expect(await offsets(md)).toEqual([md.indexOf("[ ] **"), md.indexOf("[x] *a"), md.indexOf("[ ] `"), md.indexOf("[ ] [c]"), md.indexOf("[ ] [ ] e")]);
+});
+
 test("toggleTask changes one character, and only on a box", () => {
   expect(toggleTask("- [ ] a\r\n", 2)).toBe("- [x] a\r\n");
   expect(toggleTask("- [x] a", 2)).toBe("- [ ] a");
