@@ -24,6 +24,7 @@
 @import "../settings/ColorSettings.css";
 @import "../home/Home.css";
 @import "../reading/reading.css";
+@import "../reading/formulaLayout.css";
 @import "../reading/FindBar.css";
 @import "../reading/LargeViewer.css";
 @import "../reading/EdgeRail.css";

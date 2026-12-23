@@ -1,4 +1,4 @@
-import type { ComponentProps, MouseEvent, ReactNode, RefObject } from "react";
+import { useEffect, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { EditorPane } from "@/editor/EditorPane";
 import type { EditorLayout } from "@/editor/layout";
 import type { Doc } from "@/files/useDocuments";
@@ -6,6 +6,7 @@ import type { Draft } from "@/files/useEditState";
 import { basename, folderTrail } from "@/lib/paths";
 import type { Prefs } from "@/settings/storage";
 import { SourcePane } from "@/source/SourcePane";
+import { hasFormulas, layOutFormulas } from "./formulaLayout";
 
 type EditorProps = ComponentProps<typeof EditorPane>;
 
@@ -22,6 +23,8 @@ type Props = {
   shownHtml: string | undefined;
   prefs: Prefs;
   article: RefObject<HTMLElement | null>;
+  /** Whether the document opens at its top, asked when its article is first shown. */
+  opensAtTop: () => boolean;
   onDocClick: (e: MouseEvent) => void;
   onContextMenu: (e: MouseEvent) => void;
   sourcePane: () => ComponentProps<typeof SourcePane>;
@@ -31,6 +34,26 @@ type Props = {
   saveStatus: ReactNode;
   onOpenLink: (href: string) => void;
 };
+
+/** The rendered document. */
+function ReadingArticle(p: Pick<Props, "prefs" | "article" | "opensAtTop" | "onDocClick" | "onContextMenu"> & { html: string }) {
+  // Set from the first render on: anything that measures the window before the first paint would lay out every formula.
+  const [formulasLater] = useState(() => p.opensAtTop() && hasFormulas(p.html));
+  useEffect(() => {
+    if (formulasLater && p.article.current) void layOutFormulas(p.article.current);
+  }, []);
+  return (
+    <article
+      className="doc"
+      data-click-large={p.prefs.openLarge !== "button" || undefined}
+      data-formulas-later={formulasLater || undefined}
+      ref={p.article}
+      onClick={p.onDocClick}
+      onContextMenu={p.onContextMenu}
+      dangerouslySetInnerHTML={{ __html: p.html }}
+    />
+  );
+}
 
 /** The shown document under its folder trail: in the Source view, the reading view or the editor. */
 export function DocumentColumn(p: Props) {
@@ -42,15 +65,7 @@ export function DocumentColumn(p: Props) {
       </div>
       {source && <SourcePane key={`${editorKey}:source`} {...p.sourcePane()} />}
       {!editorReady && !source && shownHtml !== undefined && (
-        <article
-          key={`${doc.path}:${dark}:${draft ? "draft" : "file"}`}
-          className="doc"
-          data-click-large={prefs.openLarge !== "button" || undefined}
-          ref={p.article}
-          onClick={p.onDocClick}
-          onContextMenu={p.onContextMenu}
-          dangerouslySetInnerHTML={{ __html: shownHtml }}
-        />
+        <ReadingArticle key={`${doc.path}:${dark}:${draft ? "draft" : "file"}`} {...p} html={shownHtml} />
       )}
       {editing && (
         <EditorPane

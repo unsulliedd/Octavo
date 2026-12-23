@@ -410,6 +410,7 @@ export default function App() {
                   shownHtml={shownHtml}
                   prefs={prefs}
                   article={article}
+                  opensAtTop={reading.opensAtTop}
                   onDocClick={reading.onDocClick}
                   onContextMenu={readingMenu.onContextMenu}
                   sourcePane={() => actions.sourcePaneProps(path, doc, draft)}

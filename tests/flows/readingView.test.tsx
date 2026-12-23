@@ -105,3 +105,25 @@ test("an outline link scrolls to its heading in reading, editing and Source", as
   await act(async () => {});
   expect(view.state.selection.main.head).toBe(NOTE.indexOf("## Section"));
 });
+
+test("a document with formulas that opens at its top lays them out after it shows; one further down is laid out whole", async () => {
+  const marked: (string | null)[] = [];
+  const seen = new MutationObserver((records) => {
+    for (const r of records) for (const n of r.addedNodes) {
+      const doc = n instanceof Element ? (n.matches("article.doc") ? n : n.querySelector("article.doc")) : null;
+      if (doc) marked.push(doc.getAttribute("data-formulas-later"));
+    }
+  });
+  seen.observe(flow.host, { childList: true, subtree: true });
+  flow.disk.set(FILE, "# Math\n\nThe sum $a + b$.\n\n$$\nx^2\n$$\n");
+  flow.initialFile = null;
+  localStorage.setItem("tabs", JSON.stringify({ tabs: [{ entries: [{ path: FILE, scroll: 0 }], index: 0 }, { entries: [{ path: OTHER, scroll: 0 }], index: 0 }, { entries: [{ path: FILE, scroll: 400 }], index: 0 }], active: 0 }));
+  await launch(flow, {}, "article.doc .katex");
+  await until(() => !q("article.doc[data-formulas-later]"), "the formulas' layout");
+  await click(flow.host.querySelectorAll(".tab .tab-open")[1]);
+  await until(() => q(".doc h1")?.textContent === "Other", "the document without formulas");
+  await click(flow.host.querySelectorAll(".tab .tab-open")[2]);
+  await until(() => q("article.doc .katex"), "the document further down");
+  seen.disconnect();
+  expect(marked).toEqual(["true", null, null]);
+});
