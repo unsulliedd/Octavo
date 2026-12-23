@@ -95,6 +95,9 @@ export function useReadingView(o: Options) {
     pendingAnchor.current = undefined;
   }
 
+  /** True when the document shown next opens at its top; one that returns to a place further down is laid out whole first. */
+  const opensAtTop = () => !!tab && !currentEntry(tab).scroll && !keepScroll.current && !pendingAnchor.current;
+
   /** Opens the find bar, or focuses it again, with Replace shown for `replace`; a one-line selection becomes the query. */
   function openFind(replace = false) {
     if (!doc) return;
@@ -312,6 +315,7 @@ export function useReadingView(o: Options) {
     find,
     setFind,
     pendingAnchor,
+    opensAtTop,
     currentAnchor,
     restoreAnchor,
     showSourceHeadings,
