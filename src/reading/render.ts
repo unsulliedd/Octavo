@@ -9,6 +9,7 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
 import type { Element, Root } from "hast";
+import type Katex from "katex";
 import { protectDrivePath, resolveLocal, resolveSrcset, safeDecode } from "@/lib/paths";
 import { languageName } from "./languages";
 import { displayValue, parseProperties } from "./properties";
@@ -245,6 +246,34 @@ const el = (tagName: string, className: string | undefined, children: Element["c
 });
 
 /**
+ * Draws the math code nodes with KaTeX; a math code block is replaced with its `<pre>`. KaTeX's HTML goes into the
+ * tree as raw HTML, which reaches the page as it is, so this only runs after the sanitizer.
+ */
+function drawFormulas(katex: typeof Katex) {
+  const classesOf = (node: Element) => (node.properties.className as string[] | undefined) ?? [];
+  const draw = (value: string, displayMode: boolean): Element["children"][number] => {
+    try {
+      // A formula KaTeX can't read shows its source in red.
+      return { type: "raw", value: katex.renderToString(value, { displayMode, throwOnError: false }) };
+    } catch {
+      // It still throws on errors that aren't its own, such as a formula nested too deeply.
+      return { type: "element", tagName: "span", properties: { className: ["katex-error"], style: "color:#cc0000" }, children: [{ type: "text", value }] };
+    }
+  };
+  const walk = (node: Root | Element) => {
+    node.children.forEach((child, i) => {
+      if (child.type !== "element") return;
+      const block = child.tagName === "pre" && child.children.some((c) => c.type === "element" && classesOf(c).includes("language-math"));
+      const classes = classesOf(child);
+      const display = block || classes.includes("math-display");
+      if (display || classes.includes("math-inline") || classes.includes("language-math")) node.children[i] = draw(textOf(child), display);
+      else walk(child);
+    });
+  };
+  return () => walk;
+}
+
+/**
  * The frontmatter above the document: a list of names and values, lists as chips. YAML that goes deeper than
  * names and values shows as it is. Built from text only, so it needs no sanitizing.
  */
@@ -309,8 +338,8 @@ export async function render(md: string, dir: string, toUrl: (path: string) => s
   if (source.includes("<")) rehype.unshift(rehypeRaw);
   // Limitation: "$" sniff decides whether to load KaTeX; a false positive only costs one lazy chunk
   if (source.includes("$")) {
-    const katex = await import("rehype-katex");
-    rehype.push(katex.default); // after sanitize: KaTeX output is trusted, document HTML is not
+    const { default: katex } = await import("katex");
+    rehype.push(drawFormulas(katex)); // after sanitize: KaTeX output is trusted, document HTML is not
   }
   // Highlighting loads only for documents with a fenced code block that names a language.
   if (/^ {0,3}(`{3,}|~{3,})[ \t]*[^\s`~]/m.test(source)) {
@@ -324,6 +353,7 @@ export async function render(md: string, dir: string, toUrl: (path: string) => s
     // Footnote ids get their prefix from rehype-sanitize only, so they aren't prefixed twice.
     .use(remarkRehype, { allowDangerousHtml: true, clobberPrefix: "" })
     .use(rehype)
-    .use(rehypeStringify);
+    // The sanitizer drops every raw node of the document, so the ones left are KaTeX's.
+    .use(rehypeStringify, { allowDangerousHtml: true });
   return processor.stringify(await processor.run(tree));
 }

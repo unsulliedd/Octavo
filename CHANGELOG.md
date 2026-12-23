@@ -10,6 +10,9 @@ All notable changes to Octavo. The format follows [Keep a Changelog](https://kee
 ### Changed
 - Documents with many formulas open faster in the reading view
 
+### Fixed
+- Formulas in the reading view and in exports show as they do in Edit: superscripts, subscripts and limits at their right size and place, `\boxed` with its box, and `\tag` at the right edge
+
 ## [0.6.1] - 2026-11-30
 
 ### Added
