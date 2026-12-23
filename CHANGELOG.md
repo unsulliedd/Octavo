@@ -9,6 +9,7 @@ All notable changes to Octavo. The format follows [Keep a Changelog](https://kee
 
 ### Changed
 - Documents with many formulas open faster in the reading view
+- Mermaid diagrams are drawn with Mermaid 12.2, which sizes circles in diagrams a little differently
 
 ### Fixed
 - Formulas in the reading view and in exports show as they do in Edit: superscripts, subscripts and limits at their right size and place, `\boxed` with its box, and `\tag` at the right edge
