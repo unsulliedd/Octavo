@@ -11,15 +11,11 @@ export default defineConfig(() => ({
   plugins: [react(), licenses.main],
 
   resolve: {
-    // These packages' browser builds use `document` or `DOMParser`, which the render worker doesn't have;
-    // their plain builds work everywhere.
+    // This package's browser build uses `document`, which the render worker doesn't have; its plain build works everywhere.
     alias: {
       "@": fileURLToPath(new URL("src", import.meta.url)),
       "decode-named-character-reference": fileURLToPath(
         new URL("node_modules/decode-named-character-reference/index.js", import.meta.url),
-      ),
-      "hast-util-from-html-isomorphic": fileURLToPath(
-        new URL("node_modules/hast-util-from-html-isomorphic/index.js", import.meta.url),
       ),
     },
   },
