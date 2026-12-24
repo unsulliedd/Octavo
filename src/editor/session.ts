@@ -1,6 +1,6 @@
 // The Milkdown editor for one document. Loaded on the first Edit, so reading never loads ProseMirror.
 
-import { defaultValueCtx, Editor, editorViewCtx, parserCtx, rootCtx } from "@milkdown/kit/core";
+import { defaultValueCtx, Editor, editorViewCtx, parserCtx, rootCtx, serializerCtx } from "@milkdown/kit/core";
 import { history, historyKeymap } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import {
@@ -51,6 +51,7 @@ import {
 import type { FormatAction, FormatState } from "./formatInfo";
 import { runTableAction, tableAt, tablePos } from "./table";
 import type { TableAction, TableInfo } from "./tableInfo";
+import { footnoteAt, noteDocument } from "./footnotes";
 import { editorFind, findPlugin, type EditFound } from "./find";
 import type { FindTarget } from "@/reading/find";
 
@@ -102,6 +103,13 @@ export type EditorSession = {
   setMath(value: string): void;
   /** A formula as HTML, as the reading view shows it. */
   renderMath(value: string, block: boolean): string;
+  /** The element of the selected footnote number, if any. */
+  footnote(): HTMLElement | undefined;
+  /**
+   * Markdown that shows the note of footnote `label` as the content has it now, with its place in the list of footnotes
+   * once rendered; undefined when the footnote has no note.
+   */
+  note(label: string): { markdown: string; index: number } | undefined;
   /** Links the selection to `href`, or removes the link at the cursor with null. */
   setLink(href: string | null): void;
   /** What the find bar searches and replaces in. */
@@ -524,6 +532,15 @@ export async function createEditor(root: HTMLElement, markdown: string, { imageU
       view().focus();
     },
     renderMath: mathHtml,
+    footnote: () => {
+      const pos = footnoteAt(view().state);
+      const element = pos === undefined ? undefined : view().nodeDOM(pos);
+      return element instanceof HTMLElement ? element : undefined;
+    },
+    note: (label) => {
+      const found = noteDocument(view().state.doc, label);
+      return found && { markdown: editor.ctx.get(serializerCtx)(found.doc), index: found.index };
+    },
     insertImage: (src, alt) => {
       insertImage(editor.ctx, src, alt);
       view().focus();

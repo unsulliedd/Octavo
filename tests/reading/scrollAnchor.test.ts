@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
-import { anchorAt, isAnchor, placeIn, scrollTopFor } from "@/reading/scrollAnchor";
+import { anchorAt, isAnchor, placeIn, placeShowing, scrollTopFor } from "@/reading/scrollAnchor";
 
 test("the anchor is the last heading at or above the top, and the distance below it", () => {
   expect(anchorAt([0, 500, 1200], 800, 3000)).toEqual({ heading: 1, offset: 300 });
@@ -35,4 +35,33 @@ test("a place holds the heading it is under, only in a document with formulas", 
 test("a stored anchor needs all its parts", () => {
   expect(isAnchor({ heading: 1, offset: 20, text: "Two" })).toBe(true);
   for (const junk of [undefined, null, "x", {}, { heading: 1, offset: 20 }, { heading: "1", offset: 20, text: "" }]) expect(isAnchor(junk)).toBe(false);
+});
+
+/** A document scrolled to 1000 whose blocks out of view are guessed 10px tall and are 40px once laid out. */
+function pendingDocument() {
+  const scroller = document.createElement("main");
+  scroller.innerHTML = `<article class="doc" data-formulas-later>${"<h2>H</h2><p>a</p><p>b</p><p>c</p>".repeat(20)}</article>`;
+  scroller.scrollTop = 1000;
+  const root = scroller.firstElementChild!;
+  const blocks = [...root.children] as HTMLElement[];
+  const height = (el: HTMLElement) => (el.tagName === "H2" || el.style.getPropertyValue("content-visibility") || !root.hasAttribute("data-formulas-later") ? 40 : 10);
+  blocks.forEach((el, i) => {
+    el.getBoundingClientRect = () => new DOMRect(0, blocks.slice(0, i).reduce((sum, b) => sum + height(b), -scroller.scrollTop), 100, height(el));
+  });
+  return { scroller, root, blocks };
+}
+
+test("the place that shows an element is exact while formulas are still being laid out", () => {
+  const { scroller, root, blocks } = pendingDocument();
+  // The last block under heading 10, 30px below the top: the heading is 120px above it, so 90px over the top.
+  expect(placeShowing(scroller, root, blocks[43], 30)).toMatchObject({ anchor: { heading: 10, offset: 90, text: "H" } });
+  // Further down the view, the anchor is the heading before.
+  expect(placeShowing(scroller, root, blocks[43], 200)).toMatchObject({ anchor: { heading: 9, offset: 80 } });
+  expect(root.hasAttribute("data-formulas-later")).toBe(true);
+});
+
+test("with no heading over the top of the view, everything is laid out and the position itself is right", () => {
+  const { scroller, root, blocks } = pendingDocument();
+  expect(placeShowing(scroller, root, blocks[3], 500)).toEqual({ scroll: 0 });
+  expect(root.hasAttribute("data-formulas-later")).toBe(false);
 });

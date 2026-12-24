@@ -10,6 +10,7 @@ import {
   go,
   goHome,
   historyTarget,
+  jumpTo,
   MAX_CLOSED,
   moveTab,
   NO_TABS,
@@ -19,6 +20,7 @@ import {
   renamePath,
   reopenTab,
   replaceCurrent,
+  returnTo,
   samePath,
   setScroll,
   shownTab,
@@ -243,4 +245,56 @@ test("the home screen shows while tabs stay open, and showing a tab leaves it", 
   expect(shownTab(s)).toBeUndefined();
   // Not stored: the next launch shows the active tab.
   expect(fromStored(JSON.parse(JSON.stringify(toStored(s)))).home).toBeUndefined();
+});
+
+const JUMP = { from: "fnref-1-2", seen: "fnref-1-2", y: 200 };
+const HERE = { scroll: 300, anchor: { heading: 1, offset: 20, text: "One" } };
+const THERE = { scroll: 900, anchor: { heading: 4, offset: 5, text: "Footnotes" } };
+
+test("a jump within a document is a step of its tab: Back returns to the number, Forward goes to the note again", () => {
+  let s = open("/a.md");
+  s = openTab(s, "/b.md", s.active);
+  const id = s.active!;
+  s = jumpTo(s, id, HERE, THERE, JUMP);
+  expect(currentEntry(activeTab(s)!)).toEqual({ path: "/b.md", jump: JUMP, ...THERE });
+  expect(historyTarget(s, -1)).toBe("/b.md");
+  // The place in the note changes as it is scrolled; the jump stays.
+  s = setScroll(s, id, 950);
+  expect(currentEntry(activeTab(s)!)).toEqual({ path: "/b.md", jump: JUMP, scroll: 950 });
+  const back = go(s, -1);
+  expect(currentEntry(activeTab(back)!)).toEqual({ path: "/b.md", ...HERE });
+  expect(currentEntry(activeTab(go(back, 1))!).scroll).toBe(950);
+  expect(activePath(go(back, -1))).toBe("/a.md");
+  // Returning can go to another place than the one left.
+  const returned = returnTo(s, id, { scroll: 280 });
+  expect(currentEntry(activeTab(returned)!)).toEqual({ path: "/b.md", scroll: 280 });
+  expect(historyTarget(returned, 1)).toBe("/b.md");
+  // A new jump drops what Forward went to.
+  expect(activeTab(jumpTo(returned, id, HERE, THERE, JUMP))!.entries).toHaveLength(3);
+});
+
+test("a jump from a note keeps how that note was reached", () => {
+  let s = open("/a.md");
+  s = jumpTo(s, s.active!, HERE, THERE, JUMP);
+  s = jumpTo(s, s.active!, THERE, HERE);
+  expect(activeTab(s)!.entries).toEqual([{ path: "/a.md", ...HERE }, { path: "/a.md", jump: JUMP, ...THERE }, { path: "/a.md", ...HERE }]);
+});
+
+test("jumps come back with a reopened tab and after a restart, without a broken one", () => {
+  let s = open("/a.md");
+  s = jumpTo(s, s.active!, HERE, THERE, JUMP);
+  const { entries } = activeTab(s)!;
+  expect(activeTab(reopenTab(closeTab(s, s.active!)))!.entries).toEqual(entries);
+  const stored = JSON.parse(JSON.stringify(toStored(s)));
+  expect(activeTab(fromStored(stored))!.entries).toEqual(entries);
+  stored.tabs[0].entries[1].jump = { from: "x" };
+  expect(activeTab(fromStored(stored))!.entries[1]).toEqual({ path: "/a.md", ...THERE });
+});
+
+test("Save as takes the steps within the document along", () => {
+  let s = open("/a.md");
+  s = openTab(s, "/b.md", s.active);
+  s = jumpTo(s, s.active!, HERE, THERE, JUMP);
+  s = replaceCurrent(s, s.active!, "/c.md");
+  expect(activeTab(s)!.entries.map((e) => e.path)).toEqual(["/a.md", "/c.md", "/c.md"]);
 });

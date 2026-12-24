@@ -5,11 +5,12 @@ import type { Doc } from "@/files/useDocuments";
 import { dirname, joinPath, MD, safeDecode } from "@/lib/paths";
 import { loadTableWidths, save, type Prefs } from "@/settings/storage";
 import type { SourceEditor } from "@/source/sourceEditor";
-import { currentEntry, type Tab } from "@/tabs/tabs";
+import { currentEntry, type Tab, type Tabs } from "@/tabs/tabs";
 import { widenBlocks } from "./breakout";
 import { addOpenButtons, largeContent, type LargeContent } from "./largeView";
 import { NO_OPTIONS } from "./find";
 import type { FindState } from "./FindBar";
+import { fragmentTarget } from "./footnotes";
 import { renderMermaid } from "./renderDoc";
 import { formulasPending, layOutAll, layOutBelow } from "./formulaLayout";
 import { anchorAt, headingsIn, scrollTopFor, type Anchor, type Place } from "./scrollAnchor";
@@ -18,6 +19,7 @@ import { enableTaskBoxes } from "./taskBoxes";
 import { linkTarget } from "./svgLinks";
 import { addResizeHandles, applyWidths, headersOf } from "./tableResize";
 import { savedWidths, withWidths, type Widths } from "./tableWidths";
+import { useFootnotes } from "./useFootnotes";
 
 export type Heading = { id: string; text: string; level: number };
 
@@ -43,6 +45,7 @@ type Options = {
   keepScroll: RefObject<Place | undefined>;
   saveScrollSoon: () => void;
   openPath: (path: string, from?: number) => unknown;
+  changeTabs: (fn: (s: Tabs) => Tabs) => void;
   /** The task boxes can be ticked: the option is on and nothing else writes the document. */
   tickable: boolean;
   /** Ticks or unticks the task box at `offset` of `file` and saves it; resolves to an error message when nothing was written. */
@@ -107,6 +110,11 @@ export function useReadingView(o: Options) {
   function goToPlace({ scroll, anchor }: Place) {
     const sc = scroller.current;
     const root = article.current;
+    // The source has the same headings, by their place in the document.
+    if (anchor && source && sourceEditor.current) {
+      pendingAnchor.current = anchor;
+      return restoreAnchor();
+    }
     if (sc && root && scroll) {
       if (anchor && headingsIn(root, sc).headings[anchor.heading]?.textContent === anchor.text) {
         pendingAnchor.current = anchor;
@@ -197,6 +205,8 @@ export function useReadingView(o: Options) {
     tabStrip.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [entryKey]);
 
+  const footnotes = useFootnotes({ article, scroller, tab, changeTabs: o.changeTabs, editing, entryKey, shownHtml, dark });
+
   // After switching between reading and editing, the reading view returns to the same place.
   useLayoutEffect(() => {
     if (!editing && !source && shownHtml) restoreAnchor();
@@ -263,8 +273,8 @@ export function useReadingView(o: Options) {
 
   // Links never navigate the webview: fragments scroll, URLs go to the browser, .md links open here. An open button
   // opens its table, diagram or image large; so does a click on a diagram or an image that isn't a link, when the
-  // reading settings say so.
-  function onDocClick(e: React.MouseEvent) {
+  // reading settings say so. `shown` is the footnote's number whose preview the click was in.
+  function onDocClick(e: React.MouseEvent, shown?: HTMLElement) {
     const box = (e.target as Element).closest?.<HTMLInputElement>("input[data-task-offset]");
     if (box && ticking.current) e.preventDefault();
     else if (box) void tick(box);
@@ -289,6 +299,8 @@ export function useReadingView(o: Options) {
       setLarge(opened);
       return;
     }
+    const link = (e.target as Element).closest<HTMLElement>("a");
+    if (link && footnotes.follow(link, shown)) return e.preventDefault();
     const href = linkTarget(e.target as Element);
     if (href === undefined || !doc) return;
     e.preventDefault();
@@ -311,7 +323,7 @@ export function useReadingView(o: Options) {
   function followLink(href: string) {
     if (!doc) return;
     if (href.startsWith("#")) {
-      document.getElementById(safeDecode(href.slice(1)))?.scrollIntoView();
+      fragmentTarget(href)?.scrollIntoView();
     } else if (/^(https?|mailto):/i.test(href)) {
       openUrl(href);
     } else {
@@ -348,6 +360,8 @@ export function useReadingView(o: Options) {
     onScroll,
     onDocClick,
     followLink,
+    returningToNumber: footnotes.returning,
+    entryKey,
     goToHeading,
     openFind,
     closeFind,

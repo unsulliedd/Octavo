@@ -42,7 +42,7 @@
   --find-match: oklch(from color-mix(in srgb, var(--brand-accent) 38%, white) max(l, 0.88) c h);
   --find-current: var(--brand-accent);
   --find-current-ink: oklch(from var(--find-current) clamp(0.237347, (0.6 - l) * 1000, 1) calc(0.011318 * clamp(0, (l - 0.6) * 1000, 1)) 254.056);
-  --drop-soft: oklch(from color-mix(in srgb, var(--brand-secondary) 18%, var(--doc)) max(l, 0.88) c h);
+  --drop-soft: oklab(from color-mix(in srgb, var(--brand-secondary) 18%, var(--doc)) max(l, 0.88) a b); /* in oklch a color this pale would lose its hue */
   --scroll-thumb: color-mix(in srgb, var(--muted) 70%, transparent);
   --scroll-thumb-hover: var(--muted);
   --outline-mark: var(--muted); /* the outline's dashes */
@@ -106,7 +106,7 @@
   --brand-accent-ink: oklch(from var(--brand-accent) max(l, 0.7) c h);
   --select: oklch(from color-mix(in srgb, var(--brand-secondary) 35%, var(--doc)) min(l, 0.45) c h);
   --find-match: oklch(from color-mix(in srgb, var(--brand-accent) 40%, var(--doc)) min(l, 0.45) c h);
-  --drop-soft: oklch(from color-mix(in srgb, var(--brand-secondary) 16%, var(--doc)) min(l, 0.45) c h);
+  --drop-soft: oklab(from color-mix(in srgb, var(--brand-secondary) 16%, var(--doc)) min(l, 0.45) a b);
   --danger: #ff7b72;
   color-scheme: dark;
 }

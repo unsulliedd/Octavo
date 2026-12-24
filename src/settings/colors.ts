@@ -56,7 +56,7 @@ export const ROLES: readonly Role[] = [
   { key: "--control-soft", group: "controls", label: "Selected row", help: "The open document in the sidebar, and pressed buttons.", from: "primary" },
   { key: "--control-soft-ink", group: "controls", label: "Selected row text", from: "primary" },
   { key: "--file-markdown", group: "controls", label: "Document icon", help: "The folded corner of Markdown files.", from: "--control" },
-  { key: "--drop-soft", group: "controls", label: "Drop target", help: "Where a dragged tab or file will land.", from: "secondary" },
+  { key: "--drop-soft", group: "controls", label: "Drop target", help: "Where a dragged tab or file will land, and the note a footnote's number led to.", from: "secondary" },
   { key: "--danger", group: "warnings", label: "Danger", help: "Errors, and buttons that delete or discard.", light: "#c4302b", dark: "#ff7b72" },
   { key: "--danger-soft", group: "warnings", label: "Danger under the pointer", help: "Behind a delete or discard button.", from: "--danger" },
   { key: "--brand-accent-ink", group: "warnings", label: "Pins and notices", help: "Pin and folder icons, warnings, and the banner when a file changes on disk.", from: "accent" },

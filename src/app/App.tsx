@@ -19,8 +19,10 @@ import { DocumentColumn } from "@/reading/DocumentColumn";
 import { EdgeRail } from "@/reading/EdgeRail";
 import { FindBar } from "@/reading/FindBar";
 import { LargeViewer } from "@/reading/LargeViewer";
+import { NotePreview } from "@/reading/NotePreview";
 import { Outline } from "@/reading/Outline";
 import { applyWidths } from "@/reading/tableResize";
+import { useNotePreview } from "@/reading/useNotePreview";
 import { useReadingMenu } from "@/reading/useReadingMenu";
 import { useReadingView } from "@/reading/useReadingView";
 import { ReadingSettings } from "@/settings/ReadingSettings";
@@ -123,6 +125,7 @@ export default function App() {
     keepScroll: documents.keepScroll,
     saveScrollSoon,
     openPath,
+    changeTabs,
     tickable: !!path && prefs.tickTasks && edit.canTick(path),
     tickTask: (file, offset) => latest.current.tickTask(file, offset),
   });
@@ -156,6 +159,16 @@ export default function App() {
     latest,
   });
   const { saveDoc, closeTabById, unsavedAt, docActions } = actions;
+
+  const notePreview = useNotePreview({
+    article,
+    scroller,
+    editing: editorReady,
+    dark,
+    shownKey: `${reading.entryKey}:${editorReady}:${source}`,
+    returning: reading.returningToNumber,
+    renderNote: actions.renderNote,
+  });
 
   /**
    * Shows the tabs of workspace `id`, or those of no workspace, after `confirmSwitch`. Edit sessions end, and
@@ -418,6 +431,7 @@ export default function App() {
                   layout={layout}
                   saveStatus={saveStatus}
                   onOpenLink={reading.followLink}
+                  onFootnote={notePreview.select}
                 />
               )}
             </main>
@@ -516,6 +530,7 @@ export default function App() {
             onClose={strip.closeTabMenu}
           />
         )}
+        <NotePreview note={notePreview.note} box={notePreview.box} onClick={reading.onDocClick} onContextMenu={readingMenu.onContextMenu} />
         {readingMenu.menu}
         {strip.tabList && (
           <TabMenu

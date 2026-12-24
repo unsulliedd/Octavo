@@ -104,3 +104,13 @@ test("a role without a value yet warns about nothing", () => {
 test("the pins and notices color reads as text on the page", () => {
   expect(contrast(LIGHT["--brand-accent-ink"], LIGHT["--doc"])).toBeGreaterThanOrEqual(4.5);
 });
+
+test("a note reads well on the mark it has after a jump, in the default light and dark colors", () => {
+  for (const { mark, ink, link } of [
+    { mark: "#e6f2fa", ink: "#1b1f24", link: "#2f6c9f" },
+    { mark: "#232f39", ink: "#e6e8eb", link: "#75b7e5" },
+  ]) {
+    expect(contrast(ink, mark)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(link, mark)).toBeGreaterThanOrEqual(4.5);
+  }
+});

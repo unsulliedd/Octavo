@@ -26,11 +26,12 @@ type Props = {
   onDocClick: (e: MouseEvent) => void;
   onContextMenu: (e: MouseEvent) => void;
   sourcePane: () => ComponentProps<typeof SourcePane>;
-  editorPane: () => Omit<EditorProps, "formatSlot" | "formatAlign" | "layout" | "tableSide" | "status" | "onOpenLink">;
+  editorPane: () => Omit<EditorProps, "formatSlot" | "formatAlign" | "layout" | "tableSide" | "status" | "onOpenLink" | "onFootnote">;
   formatSlot: HTMLElement | null;
   layout: EditorLayout;
   saveStatus: ReactNode;
   onOpenLink: (href: string) => void;
+  onFootnote: EditorProps["onFootnote"];
 };
 
 let renders = 0;
@@ -79,6 +80,7 @@ export function DocumentColumn(p: Props) {
           tableSide={prefs.tableBar === "side"}
           status={p.saveStatus}
           onOpenLink={p.onOpenLink}
+          onFootnote={p.onFootnote}
         />
       )}
     </div>
