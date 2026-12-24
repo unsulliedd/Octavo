@@ -19,6 +19,8 @@ A `.md` file opens as a formatted page, with headings, task lists, tables and hi
 - **Frontmatter as properties:** names and values above the document, lists as chips, or hidden if you prefer.
 - **Tables that fit:** drag column borders to resize them (remembered per file), and let wide tables and code blocks use the window's width.
 - **Open large:** diagrams, images and tables open over the window; diagrams and images zoom and can be dragged.
+- **Tick task boxes while reading:** a click or Space ticks a box and saves the file at once, changing only that character. Turn it off in Settings › Reading.
+- **Export to HTML and PDF:** one HTML file that carries its images, formulas and diagrams, or an A4 PDF with page numbers, always in the light theme, with the title, properties and a Contents list on top.
 
 ## Workspaces
 
