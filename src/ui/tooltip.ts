@@ -6,21 +6,27 @@
 /** How long the pointer rests on an element before its tip shows, in milliseconds. */
 export const TIP_DELAY = 500;
 /** The space between the element and its tip. */
-const GAP = 6;
+export const GAP = 6;
 /** The tip keeps this far from the window's edges. */
-const MARGIN = 8;
+export const MARGIN = 8;
 
-type Box = { left: number; top: number; right: number; bottom: number };
+export type Box = { left: number; top: number; right: number; bottom: number };
 type Size = { width: number; height: number };
 
-/** Where a tip goes: centred below its element, above it when it doesn't fit below, and always inside the window. */
-export function placeTip(anchor: Box, tip: Size, view: Size) {
+/**
+ * Where a tip goes: centred below its element, above it when it doesn't fit below or would cover one of `avoid` there,
+ * and always inside the window.
+ */
+export function placeTip(anchor: Box, tip: Size, view: Size, avoid: Box[] = []) {
   const below = anchor.bottom + GAP;
   const above = anchor.top - GAP - tip.height;
-  const side = below + tip.height <= view.height - MARGIN || above < MARGIN ? "below" : "above";
-  const top = Math.max(MARGIN, Math.min(side === "below" ? below : above, view.height - MARGIN - tip.height));
   const centred = (anchor.left + anchor.right - tip.width) / 2;
   const left = Math.max(MARGIN, Math.min(centred, view.width - MARGIN - tip.width));
+  const free = (top: number) => !avoid.some((b) => b.left < left + tip.width && b.right > left && b.top < top + tip.height && b.bottom > top);
+  const fitsBelow = below + tip.height <= view.height - MARGIN;
+  const fitsAbove = above >= MARGIN;
+  const side = !fitsAbove || (fitsBelow && (free(below) || !free(above))) ? "below" : "above";
+  const top = Math.max(MARGIN, Math.min(side === "below" ? below : above, view.height - MARGIN - tip.height));
   return { left, top, side } as const;
 }
 
@@ -40,7 +46,7 @@ const TIPPED = "[data-tip], .icon-btn[aria-label]";
 const tipText = (el: HTMLElement) => el.dataset.tip ?? el.getAttribute("aria-label") ?? "";
 
 /** Whether the element has the keyboard focus, rather than focus from a click. */
-function keyboardFocus(el: Element) {
+export function keyboardFocus(el: Element) {
   try {
     return el.matches(":focus-visible");
   } catch {

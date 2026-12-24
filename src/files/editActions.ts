@@ -457,6 +457,13 @@ export function editActions(c: Context) {
     return (s?.edited() ? s.snapshot(baseFor(file)).markdown : undefined) ?? draftsRef.current[file]?.text ?? docs[file]?.text;
   }
 
+  /** The note of footnote `label` in the open editor, rendered as the reading view does; undefined when it has none. */
+  async function renderNote(label: string) {
+    const [file, s] = [editBase.current?.path, session.current];
+    const note = file && s && "note" in s ? s.note(label) : undefined;
+    return note && { html: await renderDraft(file!, note.markdown), index: note.index };
+  }
+
   function openCompare(file: string) {
     const disk = conflictsRef.current[file];
     const mine = sessionFor(file)?.snapshot(baseFor(file)).markdown ?? draftsRef.current[file]?.text;
@@ -748,6 +755,7 @@ export function editActions(c: Context) {
     keepMine,
     openCompare,
     currentText,
+    renderNote,
     confirmWindowClose,
     confirmSwitch,
     closeTabById,

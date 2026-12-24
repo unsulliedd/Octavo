@@ -3,7 +3,13 @@
 
 import { isAnchor, type Place } from "@/reading/scrollAnchor";
 
-export type Entry = { path: string } & Place;
+/**
+ * How a footnote's number led to its note: `from` is the id of the number that was clicked, `seen` the id of the one on
+ * the page (another one when the click was in a preview), and `y` how far below the top of the view that one was.
+ */
+export type Jump = { from: string; seen: string; y: number };
+/** With `jump`, the entry shows the note a number led to, and the entry before it shows the number. */
+export type Entry = { path: string; jump?: Jump } & Place;
 export type Tab = { id: number; entries: Entry[]; index: number };
 /** A closed tab, kept so it can be reopened: its history and the place it had in the tab strip. */
 export type ClosedTab = { entries: Entry[]; index: number; at: number };
@@ -128,13 +134,33 @@ export function go(s: Tabs, step: number): Tabs {
   return update(s, s.active, (t) => ({ ...t, index: t.index + step }));
 }
 
+/**
+ * Adds a step within the shown document: from `here`, where Back returns to, to `to`. As with any new step, the ones
+ * Forward went to are gone.
+ */
+export function jumpTo(s: Tabs, id: number, here: Place, to: Place, jump?: Jump): Tabs {
+  return update(s, id, (t) => {
+    const now = currentEntry(t);
+    const left: Entry = { path: now.path, ...(now.jump && { jump: now.jump }), ...here };
+    return { ...t, entries: [...t.entries.slice(0, t.index), left, { path: now.path, ...(jump && { jump }), ...to }], index: t.index + 1 };
+  });
+}
+
+/** Goes one step back in tab `id`, to `place`. */
+export function returnTo(s: Tabs, id: number, place: Place): Tabs {
+  return update(s, id, (t) => {
+    const index = t.index - 1;
+    return { ...t, index, entries: t.entries.map((e, i) => (i === index ? { path: e.path, ...(e.jump && { jump: e.jump }), ...place } : e)) };
+  });
+}
+
 /** Remembers where a tab's current document is scrolled to. */
 export function setScroll(s: Tabs, id: number, scroll: number, anchor?: Place["anchor"]): Tabs {
   const tab = s.tabs.find((t) => t.id === id);
   if (!tab) return s;
   const now = currentEntry(tab);
   if (now.scroll === scroll && now.anchor?.heading === anchor?.heading && now.anchor?.offset === anchor?.offset) return s;
-  return update(s, id, (t) => ({ ...t, entries: t.entries.map((e, i) => (i === t.index ? { path: e.path, scroll, ...(anchor && { anchor }) } : e)) }));
+  return update(s, id, (t) => ({ ...t, entries: t.entries.map((e, i) => (i === t.index ? { path: e.path, ...(e.jump && { jump: e.jump }), scroll, ...(anchor && { anchor }) } : e)) }));
 }
 
 /** Replaces `path` everywhere it is shown, for example after the file was read under its full path. */
@@ -143,9 +169,18 @@ export function renamePath(s: Tabs, from: string, to: string): Tabs {
   return { ...s, tabs: s.tabs.map((t) => ({ ...t, entries: t.entries.map((e) => (e.path === from ? { ...e, path: to } : e)) })) };
 }
 
-/** Shows `path` in place of the tab's current document, keeping its history and scroll position (Save As). */
+/**
+ * Shows `path` in place of the tab's current document, keeping its history and scroll position (Save As). The steps made
+ * within that document go with it.
+ */
 export function replaceCurrent(s: Tabs, id: number, path: string): Tabs {
-  return update(s, id, (t) => ({ ...t, entries: t.entries.map((e, i) => (i === t.index ? { ...e, path } : e)) }));
+  return update(s, id, (t) => {
+    const old = currentEntry(t).path;
+    let [first, last] = [t.index, t.index];
+    while (t.entries[first - 1]?.path === old) first--;
+    while (t.entries[last + 1]?.path === old) last++;
+    return { ...t, entries: t.entries.map((e, i) => (i >= first && i <= last ? { ...e, path } : e)) };
+  });
 }
 
 /** Every path a tab currently shows. */
@@ -154,6 +189,11 @@ export const openPaths = (s: Tabs) => s.tabs.map((t) => currentEntry(t).path);
 /** Tabs as stored between launches: history and scroll positions included, ids renumbered. */
 export function toStored(s: Tabs) {
   return { tabs: s.tabs.map((t) => ({ entries: t.entries, index: t.index })), active: s.tabs.findIndex((t) => t.id === s.active) };
+}
+
+function isJump(raw: unknown): raw is Jump {
+  const j = raw as Partial<Jump> | null | undefined;
+  return typeof j?.from === "string" && typeof j.seen === "string" && typeof j.y === "number";
 }
 
 /** Restores stored tabs, dropping anything malformed. */
@@ -167,6 +207,7 @@ export function fromStored(raw: unknown): Tabs {
       .filter((e) => e && typeof e.path === "string" && e.path)
       .map((e) => ({
         path: e.path as string,
+        ...(isJump(e.jump) && { jump: e.jump }),
         scroll: typeof e.scroll === "number" && e.scroll > 0 ? e.scroll : 0,
         ...(isAnchor(e.anchor) && { anchor: e.anchor }),
       }));

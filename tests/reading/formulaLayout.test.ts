@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test } from "vitest";
-import { formulasPending, hasFormulas, layOutAll, layOutBelow, layOutFormulas } from "@/reading/formulaLayout";
+import { formulasPending, hasFormulas, layOutAll, layOutBelow, layOutBetween, layOutFormulas } from "@/reading/formulaLayout";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -71,4 +71,11 @@ test("laying out everything at once ends the steps", async () => {
   await done;
   expect(formulasPending(root)).toBe(false);
   expect(root.innerHTML).toBe(html);
+});
+
+test("between a heading and an element everything is laid out, and nothing else", () => {
+  const root = article(10);
+  layOutBetween(root, root.children[8], root.children[19].querySelector("li")!);
+  const styled = [...root.children].flatMap((el, i) => (el.hasAttribute("style") ? [i] : []));
+  expect(styled).toEqual([9, 10, 13, 14, 17, 18]);
 });

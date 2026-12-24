@@ -18,11 +18,26 @@ export const formulasPending = (root: Element | null) => !!root?.hasAttribute(MA
 /** Lays out all formulas of `root` at the next layout. */
 export const layOutAll = (root: Element) => root.removeAttribute(MARK);
 
+/** The block of `root` that `el` is in, or is. */
+function blockOf(root: Element, el: Element) {
+  let block: Element | null = el;
+  while (block && block.parentElement !== root) block = block.parentElement;
+  return block;
+}
+
+/** Lays out everything from `heading` to `el`, further down in `root`, so that the distance between them is exact. */
+export function layOutBetween(root: Element, heading: Element, el: Element) {
+  const last = blockOf(root, el);
+  for (let block = blockOf(root, heading); block; block = block.nextElementSibling) {
+    if (block instanceof HTMLElement && block.matches(BLOCKS)) layOut(block);
+    if (block === last) return;
+  }
+}
+
 /** Lays out what `root` shows from `heading` to `depth` px below it, so that a place given from the heading is exact. */
 export function layOutBelow(root: Element, heading: Element, depth: number) {
   const top = heading.getBoundingClientRect().top;
-  let block: Element | null = heading;
-  while (block && block.parentElement !== root) block = block.parentElement;
+  let block = blockOf(root, heading);
   for (let i = 1; (block = block?.nextElementSibling ?? null); i++) {
     if (block instanceof HTMLElement && block.matches(BLOCKS)) layOut(block);
     if (i % 8 === 0 && block.getBoundingClientRect().top - top > depth) return;

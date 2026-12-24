@@ -34,6 +34,14 @@
   .seg button[aria-pressed="true"]:focus-visible {
     outline-color: HighlightText;
   }
+  .doc a[data-came-from],
+  .doc a[data-note-open] {
+    outline: 1px solid Highlight;
+  }
+  .doc li[data-note-mark] {
+    outline: 2px solid Highlight;
+    outline-offset: 6px;
+  }
   .dash {
     background: CanvasText;
   }

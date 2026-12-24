@@ -6,6 +6,7 @@ All notable changes to Octavo. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - Export to HTML and PDF, from the Export button in the toolbar, Export › in a tab's menu, or shortcuts you set in Settings › Shortcuts. The export shows the document as its tab does, unsaved edits included, always in the light theme, under its title (its top heading, or else its file name), its properties and a Contents list of its headings. The HTML file holds its local images, formulas and diagrams, so it opens anywhere on its own; the PDF is A4 with page numbers, and keeps code blocks, tables, images and diagrams on one page where they fit
+- Footnotes show their note beside the number, when the pointer rests on it, it gets the keyboard focus or, in Edit, it is selected. Links in the preview work, its text can be selected and a long note scrolls. In the reading view, clicking a number goes to its note, and the note's ↩ goes back to the number you came from, as does Back (Alt+Left)
 
 ### Changed
 - Documents with many formulas open faster in the reading view, also with Done, in another tab and where you left off after a restart, and saving edits no longer draws them again
@@ -14,6 +15,7 @@ All notable changes to Octavo. The format follows [Keep a Changelog](https://kee
 ### Fixed
 - Formulas in the reading view and in exports show as they do in Edit: superscripts, subscripts and limits at their right size and place, `\boxed` with its box, and `\tag` at the right edge
 - Edits made while a save is still writing are no longer lost when you press Done, switch the view or the tab, close the tab or the window, or use Save as
+- The place where a dragged tab or file will land is light blue in the light theme instead of pink
 
 ## [0.6.1] - 2026-11-30
 

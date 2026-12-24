@@ -1,0 +1,74 @@
+/* Footnotes: the preview beside a number, and the marks on a note and on the link back after a jump */
+.note-preview {
+  position: fixed;
+  z-index: 6;
+  box-sizing: border-box;
+  width: max-content;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--doc);
+  box-shadow: var(--shadow-md);
+  font-size: calc(var(--doc-size) * 0.94);
+  line-height: 1.6;
+}
+/* Selecting text in the preview stays in it. */
+.body:has(> .note-preview:active) > :not(.note-preview) {
+  user-select: none;
+}
+.note-preview > :is(p, ul, ol, blockquote, .code-block, .table-scroll, .mermaid) {
+  margin-bottom: 10px;
+}
+.note-preview > :last-child {
+  margin-bottom: 0;
+}
+.note-message {
+  color: var(--muted);
+}
+/* The number whose note shows; in the editor, the one under the pointer. */
+.doc a[data-note-open],
+.doc.editor sup[data-type="footnote_reference"]:hover:not(.ProseMirror-selectednode) {
+  padding: 0 2px;
+  margin: 0 -2px;
+  border-radius: var(--radius-sm);
+  background: var(--control-soft);
+}
+.doc.editor sup[data-type="footnote_reference"] {
+  color: var(--link);
+}
+
+.doc li[data-note-mark] {
+  border-radius: var(--radius-md);
+  animation: note-mark 2.5s forwards;
+}
+.doc li[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 6px;
+  border-radius: var(--radius-md);
+}
+@keyframes note-mark {
+  0%,
+  80% {
+    background: var(--drop-soft);
+    box-shadow: 0 0 0 6px var(--drop-soft);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+/* The mark goes at once instead of fading. */
+@media (prefers-reduced-motion: reduce) {
+  .doc li[data-note-mark] {
+    animation-timing-function: step-end;
+  }
+}
+.doc a[data-came-from] {
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+  background: var(--control-soft);
+  color: var(--control-soft-ink);
+  box-shadow: 0 0 0 1px var(--control-soft-ink);
+}

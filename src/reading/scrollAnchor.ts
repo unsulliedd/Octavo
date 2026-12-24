@@ -2,6 +2,8 @@
 // whose blocks have slightly different heights. The anchor is the last heading at or above the top
 // of the view and how far below it the view is.
 
+import { formulasPending, layOutAll, layOutBetween } from "./formulaLayout";
+
 type HeadingAnchor = { heading: number; offset: number };
 export type Anchor = HeadingAnchor | { fraction: number };
 
@@ -52,4 +54,24 @@ export function placeIn(scroller: Element): Place {
   const { headings, tops } = headingsIn(root, scroller);
   const anchor = anchorAt(tops, scroll, scroller.scrollHeight);
   return "heading" in anchor ? { scroll, anchor: { ...anchor, text: headings[anchor.heading].textContent ?? "" } } : { scroll };
+}
+
+/**
+ * The place that shows `el`, inside `root`, `y` px below the top of the view. It is given from a heading, and what is
+ * between that heading and `el` is laid out, so it holds while the document's formulas are still being laid out.
+ */
+export function placeShowing(scroller: Element, root: Element, el: Element, y: number): Place {
+  const top = () => el.getBoundingClientRect().top - y;
+  const above = headingsIn(root, scroller).headings.filter((h) => h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const pending = formulasPending(root);
+  let anchor: Place["anchor"];
+  for (let heading = above.length - 1; heading >= 0 && !anchor; heading--) {
+    if (pending) layOutBetween(root, above[heading], el);
+    const offset = top() - above[heading].getBoundingClientRect().top;
+    // Only a heading over the view's top is an anchor.
+    if (offset >= 0) anchor = { heading, offset, text: above[heading].textContent ?? "" };
+  }
+  if (!anchor && pending) layOutAll(root);
+  const scroll = Math.max(0, Math.round(top() - scroller.getBoundingClientRect().top + scroller.scrollTop));
+  return { scroll, ...(scroll && anchor && { anchor }) };
 }

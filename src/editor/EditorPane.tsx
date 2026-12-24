@@ -36,6 +36,8 @@ type Props = {
   /** The save status, for the formatting bar row when the layout puts it there. */
   status: ReactNode;
   onOpenLink: (href: string) => void;
+  /** Gets the footnote number that is selected, or none, when the selection or the content changes. */
+  onFootnote: (number: HTMLElement | undefined) => void;
   /** Asks for an image file; resolves to its address as written in the document, and its alt text. */
   onPickImage: () => Promise<{ src: string; alt: string } | undefined>;
   /** Saves pasted image files next to the document; resolves to their addresses and alt texts. */
@@ -92,6 +94,7 @@ export function EditorPane(props: Props) {
       const imgRect = img?.element.getBoundingClientRect();
       setImage(img && imgRect && { src: img.src, alt: img.alt, title: img.title, left: imgRect.left - base.left, top: imgRect.bottom - base.top });
       setDiagram(s.diagram());
+      callbacks.current.onFootnote(s.footnote());
       const sel = s.selection();
       const at = (p: Point) => ({ left: p.left - base.left, top: p.top - base.top, bottom: p.bottom - base.top });
       setSelection({ start: at(sel.start), end: at(sel.end), empty: sel.empty });
@@ -110,8 +113,8 @@ export function EditorPane(props: Props) {
     void onPasteImages(files).then((images) => images.forEach((i) => current.current?.insertImage(i.src, i.alt)));
     return true;
   };
-  const callbacks = useRef({ onReady, onBlocked, onChange, onLeave, verify, imageUrl, onKey, onPaste });
-  callbacks.current = { onReady, onBlocked, onChange, onLeave, verify, imageUrl, onKey, onPaste };
+  const callbacks = useRef({ onReady, onBlocked, onChange, onLeave, onFootnote: props.onFootnote, verify, imageUrl, onKey, onPaste });
+  callbacks.current = { onReady, onBlocked, onChange, onLeave, onFootnote: props.onFootnote, verify, imageUrl, onKey, onPaste };
 
   useEffect(() => {
     onStart();

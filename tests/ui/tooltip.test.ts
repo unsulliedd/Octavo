@@ -23,6 +23,15 @@ test("a tip taller than the room on both sides stays below, inside the window", 
   expect(placeTip(box(300, 280), { width: 100, height: 400 }, VIEW)).toEqual({ left: 270, top: 192, side: "below" });
 });
 
+test("a tip goes above when it would cover something below, unless it would above too", () => {
+  const [below, above] = [box(280, 125, 100), box(280, 60, 100)];
+  expect(placeTip(box(300, 100), SIZE, VIEW, [below]).side).toBe("above");
+  expect(placeTip(box(300, 100), SIZE, VIEW, [above]).side).toBe("below");
+  expect(placeTip(box(300, 100), SIZE, VIEW, [below, above]).side).toBe("below");
+  expect(placeTip(box(300, 100), SIZE, VIEW, [box(500, 125)]).side).toBe("below");
+  expect(placeTip(box(300, 10), SIZE, VIEW, [box(280, 40, 100)]).side).toBe("below");
+});
+
 test("the keys at the end of a tip are split off", () => {
   expect(splitKeys("Save (Ctrl+S)")).toEqual({ label: "Save", keys: "Ctrl+S" });
   expect(splitKeys("Bold (Ctrl+Shift+B)")).toEqual({ label: "Bold", keys: "Ctrl+Shift+B" });
