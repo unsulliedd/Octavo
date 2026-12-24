@@ -1,4 +1,4 @@
-/* A document with formulas that opens at its top: what is out of view has no layout until layOutFormulas gets to it
+/* A document with formulas that was just shown: what is out of view has no layout until layOutFormulas gets to it
    or it scrolls into view, and stands at an estimated height.
    Limitation: formulas in lists, quotes and tables are laid out at once; their height affects what is around them. */
 .doc[data-formulas-later] > :is(p, .katex-display) {

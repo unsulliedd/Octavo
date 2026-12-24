@@ -197,6 +197,16 @@ test("replaceCurrent changes only the tab's current document", () => {
   ]);
 });
 
+test("the heading a document is scrolled to is kept with it and through storage, and goes with the next position", () => {
+  const anchor = { heading: 2, offset: 30, text: "Two" };
+  const s = open("/a.md");
+  const kept = setScroll(s, s.active!, 300, anchor);
+  expect(currentEntry(activeTab(fromStored(JSON.parse(JSON.stringify(toStored(kept)))))!)).toEqual({ path: "/a.md", scroll: 300, anchor });
+  expect(setScroll(kept, s.active!, 300, { ...anchor })).toBe(kept);
+  expect(currentEntry(activeTab(setScroll(kept, s.active!, 300, { ...anchor, offset: 40 }))!).anchor?.offset).toBe(40);
+  expect(currentEntry(activeTab(setScroll(kept, s.active!, 10))!)).toEqual({ path: "/a.md", scroll: 10 });
+});
+
 test("tabs survive a round trip through storage, and junk is dropped", () => {
   let s = open("/a.md", "/b.md");
   s = setScroll(s, activeTab(s)!.id, 300);
@@ -209,7 +219,7 @@ test("tabs survive a round trip through storage, and junk is dropped", () => {
 
   expect(fromStored(null)).toEqual(NO_TABS);
   expect(fromStored("x")).toEqual(NO_TABS);
-  const junk = fromStored({ tabs: [null, { entries: [] }, { entries: [{ path: 3 }, { path: "/x.md", scroll: -5 }], index: 7 }], active: 9 });
+  const junk = fromStored({ tabs: [null, { entries: [] }, { entries: [{ path: 3 }, { path: "/x.md", scroll: -5, anchor: { heading: 1 } }], index: 7 }], active: 9 });
   expect(junk.tabs).toEqual([{ id: 1, entries: [{ path: "/x.md", scroll: 0 }], index: 0 }]);
   expect(junk.active).toBe(1);
   expect(junk.nextId).toBe(2);

@@ -1,7 +1,9 @@
 // Open documents as tabs. Each tab has its own back/forward history, and every history entry keeps its
 // scroll position. All functions return a new state and leave the old one unchanged.
 
-export type Entry = { path: string; scroll: number };
+import { isAnchor, type Place } from "@/reading/scrollAnchor";
+
+export type Entry = { path: string } & Place;
 export type Tab = { id: number; entries: Entry[]; index: number };
 /** A closed tab, kept so it can be reopened: its history and the place it had in the tab strip. */
 export type ClosedTab = { entries: Entry[]; index: number; at: number };
@@ -126,11 +128,13 @@ export function go(s: Tabs, step: number): Tabs {
   return update(s, s.active, (t) => ({ ...t, index: t.index + step }));
 }
 
-/** Remembers the scroll position of a tab's current document. */
-export function setScroll(s: Tabs, id: number, scroll: number): Tabs {
+/** Remembers where a tab's current document is scrolled to. */
+export function setScroll(s: Tabs, id: number, scroll: number, anchor?: Place["anchor"]): Tabs {
   const tab = s.tabs.find((t) => t.id === id);
-  if (!tab || currentEntry(tab).scroll === scroll) return s;
-  return update(s, id, (t) => ({ ...t, entries: t.entries.map((e, i) => (i === t.index ? { ...e, scroll } : e)) }));
+  if (!tab) return s;
+  const now = currentEntry(tab);
+  if (now.scroll === scroll && now.anchor?.heading === anchor?.heading && now.anchor?.offset === anchor?.offset) return s;
+  return update(s, id, (t) => ({ ...t, entries: t.entries.map((e, i) => (i === t.index ? { path: e.path, scroll, ...(anchor && { anchor }) } : e)) }));
 }
 
 /** Replaces `path` everywhere it is shown, for example after the file was read under its full path. */
@@ -161,7 +165,11 @@ export function fromStored(raw: unknown): Tabs {
     if (!t || !Array.isArray(t.entries)) continue;
     const entries = (t.entries as Partial<Entry>[])
       .filter((e) => e && typeof e.path === "string" && e.path)
-      .map((e) => ({ path: e.path as string, scroll: typeof e.scroll === "number" && e.scroll > 0 ? e.scroll : 0 }));
+      .map((e) => ({
+        path: e.path as string,
+        scroll: typeof e.scroll === "number" && e.scroll > 0 ? e.scroll : 0,
+        ...(isAnchor(e.anchor) && { anchor: e.anchor }),
+      }));
     if (!entries.length) continue;
     const index = typeof t.index === "number" ? Math.min(Math.max(Math.trunc(t.index), 0), entries.length - 1) : entries.length - 1;
     tabs.push({ id: tabs.length + 1, entries, index });

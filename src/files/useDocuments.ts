@@ -4,6 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { dirname } from "@/lib/paths";
 import { shareInFlight } from "@/lib/shared";
 import { renderDoc } from "@/reading/renderDoc";
+import { placeIn, type Place } from "@/reading/scrollAnchor";
 import { loadRecent, save, type RecentFile } from "@/settings/storage";
 import { currentEntry, openPaths, openTab, renamePath, samePath, tabFor, type Tabs } from "@/tabs/tabs";
 import { message } from "@/ui/dialog";
@@ -120,9 +121,9 @@ export function useDocuments({ tabs, setTabs, changeTabs, path, scroller, onRelo
 
   // A document changed on disk is read again after its writes settle. The shown one keeps its scroll position.
   const reloadTimers = useRef(new Map<string, number>());
-  const keepScroll = useRef<number>(undefined);
+  const keepScroll = useRef<Place>(undefined);
   /** Keeps the reading view where it is scrolled to through the next render of the shown document. */
-  const holdScroll = () => (keepScroll.current = scroller.current?.scrollTop);
+  const holdScroll = () => (keepScroll.current = scroller.current ? placeIn(scroller.current) : undefined);
   function reloadSoon(changed: string) {
     const shown = Object.keys(docs).find((p) => samePath(p, changed));
     if (!shown) return;
