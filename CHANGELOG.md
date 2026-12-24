@@ -13,6 +13,7 @@ All notable changes to Octavo. The format follows [Keep a Changelog](https://kee
 
 ### Fixed
 - Formulas in the reading view and in exports show as they do in Edit: superscripts, subscripts and limits at their right size and place, `\boxed` with its box, and `\tag` at the right edge
+- Edits made while a save is still writing are no longer lost when you press Done, switch the view or the tab, close the tab or the window, or use Save as
 
 ## [0.6.1] - 2026-11-30
 

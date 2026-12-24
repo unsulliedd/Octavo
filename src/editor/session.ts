@@ -70,6 +70,8 @@ export type EditorSession = {
   snapshot(base?: string): Snapshot;
   /** True when the content differs from what was loaded or last saved; undoing every change makes it false again. */
   edited(): boolean;
+  /** True while the content is still the snapshot's. */
+  holds(snapshot: Snapshot): boolean;
   /** Marks a snapshot's content as saved; changes made after it still count as edits. */
   markSaved(snapshot: Snapshot): void;
   /** The table the cursor is in, if any, and its element. */
@@ -482,6 +484,7 @@ export async function createEditor(root: HTMLElement, markdown: string, { imageU
       return { doc, markdown, exact: opensAsDoc(markdown) };
     },
     edited: () => !view().state.doc.eq(saved),
+    holds: (snapshot) => view().state.doc.eq(snapshot.doc),
     markSaved: (snapshot) => void (saved = snapshot.doc),
     table: () => {
       const info = tableAt(view().state);
