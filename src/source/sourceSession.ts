@@ -7,6 +7,8 @@ export type SourceSession = {
   /** True when the text differs from what was loaded or last saved. */
   edited(): boolean;
   snapshot(base?: string): SourceSnapshot;
+  /** True while the text is still the snapshot's. */
+  holds(snapshot: { markdown: string }): boolean;
   markSaved(snapshot: { markdown: string }): void;
 };
 
@@ -16,6 +18,7 @@ export function sourceSession(initial: string, text: () => string): SourceSessio
   return {
     edited: () => text() !== saved,
     snapshot: () => ({ markdown: text(), exact: true, source: true }),
+    holds: (snapshot) => text() === snapshot.markdown,
     markSaved: (snapshot) => void (saved = snapshot.markdown),
   };
 }

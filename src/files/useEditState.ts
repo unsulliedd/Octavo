@@ -35,6 +35,8 @@ export function useEditState() {
   const autosaves = useRef(new Map<string, number>());
   // Saves run one after another, so each sees what the previous one wrote.
   const saveQueue = useRef(Promise.resolve<string | undefined>(undefined));
+  // The document whose edits are being written right now.
+  const writing = useRef<string>(undefined);
   // The file text on disk for documents whose unsaved edits conflict with a change on disk.
   const [conflicts, setConflicts] = useState<Record<string, string>>({});
   const conflictsRef = useRef(conflicts);
@@ -103,6 +105,7 @@ export function useEditState() {
     setSaveStates,
     autosaves,
     saveQueue,
+    writing,
     conflicts,
     conflictsRef,
     compare,

@@ -25,6 +25,12 @@ export type Flow = {
   /** What the open and save dialogs answer. */
   picked: string | null;
   savePath: string | null;
+  /** What save_doc waits for before it writes, and the error it refuses with instead. */
+  saveGate?: Promise<void>;
+  refuseSave?: string;
+  /** What open_doc waits for, and a path it can't read. */
+  openGate?: Promise<void>;
+  unreadable?: string;
   /** Answers a dialog; the first button when unset. */
   answer?: (text: string, labels: string[]) => DialogAnswer;
   /** The system's dark-mode listeners, and whether it is dark. */
@@ -82,11 +88,14 @@ export function setUpFlow(files: Record<string, string>): Flow {
           await flow.initialGate;
           return flow.initialFile;
         case "open_doc": {
+          await flow.openGate;
           const text = flow.disk.get(a.path);
-          if (text === undefined) throw "No such file";
+          if (text === undefined || a.path === flow.unreadable) throw "No such file";
           return { path: a.path, text };
         }
         case "save_doc":
+          await flow.saveGate;
+          if (flow.refuseSave) throw flow.refuseSave;
           if (a.expected != null && flow.disk.get(a.path) !== a.expected) throw "The file changed on disk.";
           flow.disk.set(a.path, a.text);
           return true;

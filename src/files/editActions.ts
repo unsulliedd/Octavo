@@ -95,7 +95,7 @@ type Context = {
  */
 export function editActions(c: Context) {
   const { edit, docs, setDocs, load, verified, addRecent, setError, tabs, tab, changeTabs, path, doc, editing, source, editorReady, prefs } = c;
-  const { originalsRef, draftsRef, conflictsRef, autosaves, saveQueue, session, editBase, editBlocked, updateDrafts, setSaveState, updateOriginals, endSession, updateConflicts } = edit;
+  const { originalsRef, draftsRef, conflictsRef, autosaves, saveQueue, writing, session, editBase, editBlocked, updateDrafts, setSaveState, updateOriginals, endSession, updateConflicts } = edit;
   const { setEditingTabs, setSourceTabs, setSaveStates, setCompare, setEditorLoads, setEditBlocked } = edit;
 
   /** The Edit / Done shortcut and button: starts an edit session, or ends it with Done. */
@@ -144,12 +144,19 @@ export function editActions(c: Context) {
     if (mode === current || (mode === "edit" && editBlocked[path])) return;
     const s = session.current;
     if (current !== "preview" && s) {
-      if (s.edited()) {
-        const base = baseFor(path);
-        const snapshot = s.snapshot(base);
-        keepDraft(path, snapshot, await renderDraft(path, editedText(base, snapshot.markdown)));
+      if (unwritten(path, s)) {
+        // The view stays open while its edits are rendered: text typed meanwhile is rendered again, and when the
+        // view closes meanwhile, it has kept its edits itself.
+        for (let kept = false; !kept && session.current === s; ) {
+          const base = baseFor(path);
+          const snapshot = s.snapshot(base);
+          const html = await renderDraft(path, editedText(base, snapshot.markdown));
+          // The snapshot came from this session, so it is the kind it compares with.
+          kept = session.current === s && s.holds(snapshot as Snapshot);
+          if (kept) keepDraft(path, snapshot, html);
+        }
       }
-      session.current = undefined; // its edits are kept; the view closing doesn't need to keep them again
+      if (session.current === s) session.current = undefined; // its edits are kept; the view closing doesn't need to keep them again
     }
     c.pendingAnchor.current = c.currentAnchor();
     const id = tab.id;
@@ -157,18 +164,19 @@ export function editActions(c: Context) {
     setSourceTabs((t) => [...t.filter((x) => x !== id), ...(mode === "source" ? [id] : [])]);
   }
 
+  const draftOf = (snapshot: Snapshot | SourceSnapshot, base: string): Draft => ({ text: snapshot.markdown, base, exact: snapshot.exact, source: "source" in snapshot });
+
   /** Keeps a snapshot of `file` as its draft. Edits typed in Source mode let the editor check the document again. */
   function keepDraft(file: string, snapshot: Snapshot | SourceSnapshot, html?: string) {
-    const typed = "source" in snapshot;
-    updateDrafts((all) => ({ ...all, [file]: { text: snapshot.markdown, html, base: baseFor(file), exact: snapshot.exact, source: typed } }));
-    if (typed) setEditBlocked(({ [file]: _, ...rest }) => rest);
+    updateDrafts((all) => ({ ...all, [file]: { ...draftOf(snapshot, baseFor(file)), html } }));
+    if ("source" in snapshot) setEditBlocked(({ [file]: _, ...rest }) => rest);
   }
 
   /** The editor or source of `file` closes (tab switch, link, tab closed): its edits stay as a draft and are saved right away. */
   function keepEdits(file: string, s: EditorSession | SourceSession) {
     if (session.current !== s) return;
     session.current = undefined;
-    if (!s.edited()) return;
+    if (!unwritten(file, s)) return;
     const base = baseFor(file);
     const snapshot = s.snapshot(base);
     const text = snapshot.markdown;
@@ -190,7 +198,39 @@ export function editActions(c: Context) {
   const sessionFor = (file: string) => (editBase.current?.path === file ? session.current : undefined);
 
   /** Whether `file` has edits that are not written to it. */
-  const hasEdits = (file: string) => !!draftsRef.current[file] || !!sessionFor(file)?.edited();
+  function hasEdits(file: string) {
+    const s = sessionFor(file);
+    return !!draftsRef.current[file] || (!!s && unwritten(file, s));
+  }
+
+  /**
+   * Whether the open editor or source `s` of `file` can hold something the file won't. While its edits are being
+   * written it always can: undoing them gives the text it last saved, not the one about to be in the file.
+   */
+  const unwritten = (file: string, s: EditorSession | SourceSession) => s.edited() || writing.current === file;
+
+  /**
+   * `edited`, the edits to `file` as they were when a write started, are written now as `written`: they are no edits
+   * any more. Edits made since stay, as edits to `written`; returns whether there are any. An editor closed since then
+   * is gone, and has left what it held as the draft.
+   */
+  function clearWritten(file: string, edited: string | undefined, written: string, from?: { session: EditorSession | SourceSession; snapshot: Snapshot | SourceSnapshot }) {
+    const open = sessionFor(file);
+    const stillOpen = !!from && open === from.session;
+    // The snapshot came from this session, so it is the kind it takes back.
+    if (stillOpen) from.session.markSaved(from.snapshot as Snapshot);
+    updateDrafts(({ [file]: draft, ...rest }) =>
+      // A draft the open editor started from is older than what the editor wrote.
+      !draft || stillOpen || draft.text === edited ? rest : { ...rest, [file]: { ...draft, base: written } },
+    );
+    if (editBase.current?.path === file) editBase.current.base = written;
+    return !!draftsRef.current[file] || !!open?.edited();
+  }
+
+  function cancelAutosave(file: string) {
+    clearTimeout(autosaves.current.get(file));
+    autosaves.current.delete(file);
+  }
 
   /** Saves `file` after `delay` ms, replacing an earlier pending autosave. Does nothing with autosave off. */
   function saveSoon(file: string, delay = AUTOSAVE_DELAY) {
@@ -210,8 +250,7 @@ export function editActions(c: Context) {
    * message, or undefined once there is nothing left unsaved.
    */
   function saveDoc(file: string, target?: string): Promise<string | undefined> {
-    clearTimeout(autosaves.current.get(file));
-    autosaves.current.delete(file);
+    cancelAutosave(file);
     const run = saveQueue.current.then(() => c.latest.current.writeDoc(file, target));
     saveQueue.current = run.catch(() => undefined);
     return run;
@@ -243,28 +282,39 @@ export function editActions(c: Context) {
     };
     if (edited !== undefined && !(snapshot ? snapshot.exact : draft?.exact)) return fail(originalsRef.current[file] === undefined ? NOT_EXACT_AFTER_DONE : NOT_EXACT, true);
     const text = other ? (edited === undefined ? base : editedText(base, edited)) : textToSave(base, edited);
+    const written = text ?? base;
+    const from = snapshot && s && { session: s, snapshot };
     setSaveState(file, { state: "saving" });
+    let copy: Doc | undefined;
+    if (edited !== undefined) writing.current = file;
     try {
       if (text !== undefined) await invoke<boolean>("save_doc", { path: target ?? file, text, expected: other ? null : base, backup: prefs.backups });
+      // Until the copy is open, the edits stay with the document they were made to.
+      if (other) {
+        copy = await load(target).catch((e) => {
+          setError(String(e));
+          setSaveState(file, hasEdits(file) ? { state: "unsaved" } : undefined);
+          return undefined;
+        });
+        if (!copy) return undefined;
+      }
     } catch (e) {
       setSaveState(file, undefined);
       return fail(String(e));
+    } finally {
+      writing.current = undefined;
     }
-    const written = text ?? base;
-    // The snapshot came from this session, so it is the kind it takes back.
-    if (snapshot) s!.markSaved(snapshot as Snapshot);
-    updateDrafts(({ [file]: _, ...rest }) => rest);
-    if (!other) {
-      if (editBase.current?.path === file) editBase.current.base = written;
+    const shown = draftsRef.current[file];
+    const more = clearWritten(file, edited, written, from);
+    if (!copy) {
       // Edits made while the file was written are saved next.
-      const more = !!s?.edited();
       setSaveState(file, { state: more ? "unsaved" : "saved" });
       if (more) saveSoon(file);
       if (text !== undefined) {
         // A document no tab shows isn't kept.
         const show = (html: string) => setDocs((all) => (file in all ? { ...all, [file]: { path: file, text: written, html } } : all));
         // The reading view goes on showing the draft, not the text before the edits, while the file is rendered.
-        if (!snapshot && draft?.html) show(draft.html);
+        if (shown?.html && shown.text === edited) show(shown.html);
         const { html } = await renderDoc(written, dirname(file), convertFileSrc(""));
         verified.current.delete(file);
         show(html);
@@ -273,23 +323,22 @@ export function editActions(c: Context) {
     }
     // Save As: the tab shows the new file; edits made while it was written stay as edits to it.
     setSaveState(file, undefined);
-    const later = s?.edited() ? s.snapshot(written) : undefined;
-    if (s) session.current = undefined;
-    try {
-      const d = await load(target);
-      // An edit session moves to the new file, starting from what was just written to it.
-      updateOriginals(({ [file]: started, ...rest }) => (started === undefined ? rest : { ...rest, [d.path]: d.text }));
-      if (later) {
-        updateDrafts((all) => ({ ...all, [d.path]: { text: later.markdown, base: d.text, exact: later.exact, source: "source" in later } }));
-        setSaveState(d.path, { state: "unsaved" });
-        saveSoon(d.path);
-      }
-      const shown = tabFor(tabs, file);
-      if (shown) changeTabs((t) => replaceCurrent(t, shown.id, d.path));
-      addRecent(d.path);
-    } catch (e) {
-      setError(String(e));
+    const d = copy;
+    const open = sessionFor(file);
+    const later = open?.edited() ? draftOf(open.snapshot(written), d.text) : draftsRef.current[file];
+    if (open) session.current = undefined;
+    // An edit session moves to the new file, starting from what was just written to it.
+    updateOriginals(({ [file]: started, ...rest }) => (started === undefined ? rest : { ...rest, [d.path]: d.text }));
+    updateDrafts(({ [file]: _, ...rest }) => (later ? { ...rest, [d.path]: { ...later, base: d.text } } : rest));
+    if (more) {
+      setSaveState(d.path, { state: "unsaved" });
+      saveSoon(d.path);
     }
+    changeTabs((t) => {
+      const shown = tabFor(t, file);
+      return shown ? replaceCurrent(t, shown.id, d.path) : t;
+    });
+    addRecent(d.path);
     return undefined;
   }
 
@@ -338,7 +387,7 @@ export function editActions(c: Context) {
   function filesWithEdits() {
     const files = new Set(Object.keys(draftsRef.current));
     const open = editBase.current?.path;
-    if (open && sessionFor(open)?.edited()) files.add(open);
+    if (open && hasEdits(open)) files.add(open);
     return [...files];
   }
 
@@ -348,7 +397,10 @@ export function editActions(c: Context) {
    */
   async function saveAll() {
     const failed: string[] = [];
-    for (const file of filesWithEdits()) {
+    const tried = new Set<string>();
+    // Asked again each time: a Save As that ends meanwhile moves its later edits to the copy.
+    for (let file; (file = filesWithEdits().find((f) => !tried.has(f))) !== undefined; ) {
+      tried.add(file);
       const message = (await saveDoc(file)) ?? (hasEdits(file) ? "it still has unsaved edits." : undefined);
       if (message) failed.push(`${basename(file)}: ${message}`);
     }
@@ -363,8 +415,7 @@ export function editActions(c: Context) {
     const editorOpen = editBase.current?.path === file && !!session.current;
     const change = diskChange({ disk, base: baseFor(file), edited: hasEdits(file), editorOpen });
     if (change === "conflict") {
-      clearTimeout(autosaves.current.get(file));
-      autosaves.current.delete(file);
+      cancelAutosave(file);
       updateConflicts((all) => ({ ...all, [file]: disk }));
       setSaveState(file, { state: "error" });
       setCompare((c) => (c?.file === file ? { ...c, disk } : c));
@@ -427,9 +478,10 @@ export function editActions(c: Context) {
     });
     if (!revert) return;
     // No autosave may write over the original; a save already running finishes first.
-    clearTimeout(autosaves.current.get(file));
-    autosaves.current.delete(file);
+    cancelAutosave(file);
     await saveQueue.current;
+    // That save may have asked for another one.
+    cancelAutosave(file);
     if (conflictsRef.current[file] !== undefined) {
       setSaveState(file, { state: "error", message: `Couldn't revert ${basename(file)}: ${CHANGED_ON_DISK}` });
       return;
@@ -465,8 +517,7 @@ export function editActions(c: Context) {
 
   /** Drops the unsaved edits to `file`, after the user chose to. */
   function discardEdits(file: string) {
-    clearTimeout(autosaves.current.get(file));
-    autosaves.current.delete(file);
+    cancelAutosave(file);
     if (sessionFor(file)) session.current = undefined;
     updateDrafts(({ [file]: _, ...rest }) => rest);
     updateConflicts(({ [file]: _, ...rest }) => rest);
@@ -536,7 +587,9 @@ export function editActions(c: Context) {
     if (hasEdits(file)) {
       const choice = await askToSave(basename(file));
       if (choice === "cancel") return false;
-      const message = choice === "discard" ? undefined : await saveDoc(file);
+      let message = choice === "discard" ? undefined : await saveDoc(file);
+      // Edits typed while it was written.
+      while (choice === "save" && !message && hasEdits(file)) message = await saveDoc(file);
       if (choice === "discard") discardEdits(file);
       else if (message) {
         const discard = await ask(`${basename(file)} couldn't be saved: ${message}\n\nClose it anyway and lose the unsaved edits?`, {
