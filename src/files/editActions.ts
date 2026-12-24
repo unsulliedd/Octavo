@@ -145,8 +145,9 @@ export function editActions(c: Context) {
     const s = session.current;
     if (current !== "preview" && s) {
       if (s.edited()) {
-        const snapshot = s.snapshot(baseFor(path));
-        keepDraft(path, snapshot, await renderDraft(path, snapshot.markdown));
+        const base = baseFor(path);
+        const snapshot = s.snapshot(base);
+        keepDraft(path, snapshot, await renderDraft(path, editedText(base, snapshot.markdown)));
       }
       session.current = undefined; // its edits are kept; the view closing doesn't need to keep them again
     }
@@ -168,11 +169,12 @@ export function editActions(c: Context) {
     if (session.current !== s) return;
     session.current = undefined;
     if (!s.edited()) return;
-    const snapshot = s.snapshot(baseFor(file));
+    const base = baseFor(file);
+    const snapshot = s.snapshot(base);
     const text = snapshot.markdown;
     keepDraft(file, snapshot);
     saveSoon(file, 0);
-    renderDraft(file, text).then(
+    renderDraft(file, editedText(base, text)).then(
       (html) => updateDrafts((all) => (all[file]?.text === text ? { ...all, [file]: { ...all[file], html } } : all)),
       () => {},
     );
@@ -259,10 +261,13 @@ export function editActions(c: Context) {
       setSaveState(file, { state: more ? "unsaved" : "saved" });
       if (more) saveSoon(file);
       if (text !== undefined) {
+        // A document no tab shows isn't kept.
+        const show = (html: string) => setDocs((all) => (file in all ? { ...all, [file]: { path: file, text: written, html } } : all));
+        // The reading view goes on showing the draft, not the text before the edits, while the file is rendered.
+        if (!snapshot && draft?.html) show(draft.html);
         const { html } = await renderDoc(written, dirname(file), convertFileSrc(""));
         verified.current.delete(file);
-        // A document no tab shows isn't kept.
-        setDocs((all) => (file in all ? { ...all, [file]: { path: file, text: written, html } } : all));
+        show(html);
       }
       return undefined;
     }

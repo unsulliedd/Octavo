@@ -3,7 +3,7 @@
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { calls, click, FILE, launch, OTHER, press, setUpFlow, tabNames, tearDownFlow, until, type Flow } from "../support/appFlow";
+import { calls, click, FILE, launch, OTHER, press, setUpFlow, settle, tabNames, tearDownFlow, until, type Flow } from "../support/appFlow";
 
 let flow: Flow;
 const THIRD = "C:\\docs\\third.md";
@@ -106,24 +106,54 @@ test("an outline link scrolls to its heading in reading, editing and Source", as
   expect(view.state.selection.main.head).toBe(NOTE.indexOf("## Section"));
 });
 
-test("a document with formulas that opens at its top lays them out after it shows; one further down is laid out whole", async () => {
+/** Whether each reading view shown from now on leaves its formulas for later, and the text it shows. */
+function watchArticles() {
   const marked: (string | null)[] = [];
+  const texts: string[] = [];
   const seen = new MutationObserver((records) => {
     for (const r of records) for (const n of r.addedNodes) {
       const doc = n instanceof Element ? (n.matches("article.doc") ? n : n.querySelector("article.doc")) : null;
-      if (doc) marked.push(doc.getAttribute("data-formulas-later"));
+      if (!doc) continue;
+      marked.push(doc.getAttribute("data-formulas-later"));
+      texts.push(doc.textContent ?? "");
     }
   });
   seen.observe(flow.host, { childList: true, subtree: true });
+  return { marked, texts, stop: () => seen.disconnect() };
+}
+
+test("formulas are laid out after the document shows at its top or under a kept heading; at a bare position it is laid out whole", async () => {
+  const seen = watchArticles();
   flow.disk.set(FILE, "# Math\n\nThe sum $a + b$.\n\n$$\nx^2\n$$\n");
   flow.initialFile = null;
-  localStorage.setItem("tabs", JSON.stringify({ tabs: [{ entries: [{ path: FILE, scroll: 0 }], index: 0 }, { entries: [{ path: OTHER, scroll: 0 }], index: 0 }, { entries: [{ path: FILE, scroll: 400 }], index: 0 }], active: 0 }));
+  localStorage.setItem("tabs", JSON.stringify({ tabs: [{ entries: [{ path: FILE, scroll: 0 }], index: 0 }, { entries: [{ path: OTHER, scroll: 0 }], index: 0 }, { entries: [{ path: FILE, scroll: 400 }], index: 0 }, { entries: [{ path: FILE, scroll: 400, anchor: { heading: 0, offset: 5, text: "Math" } }], index: 0 }, { entries: [{ path: FILE, scroll: 400, anchor: { heading: 0, offset: 5, text: "Gone" } }], index: 0 }], active: 0 }));
   await launch(flow, {}, "article.doc .katex");
   await until(() => !q("article.doc[data-formulas-later]"), "the formulas' layout");
-  await click(flow.host.querySelectorAll(".tab .tab-open")[1]);
-  await until(() => q(".doc h1")?.textContent === "Other", "the document without formulas");
-  await click(flow.host.querySelectorAll(".tab .tab-open")[2]);
-  await until(() => q("article.doc .katex"), "the document further down");
-  seen.disconnect();
-  expect(marked).toEqual(["true", null, null]);
+  for (const tab of [2, 3, 4]) {
+    await click(flow.host.querySelectorAll(".tab .tab-open")[1]);
+    await until(() => q(".doc h1")?.textContent === "Other", "the document without formulas");
+    await click(flow.host.querySelectorAll(".tab .tab-open")[tab]);
+    await until(() => q("article.doc .katex"), "the document further down");
+  }
+  seen.stop();
+  expect(seen.marked).toEqual(["true", null, null, null, "true", null, null]);
+});
+
+test("Done shows the edits with the formulas laid out after, and saving them doesn't draw the document again", async () => {
+  flow.disk.set(FILE, "# Math\r\n\r\nThe sum $a + b$.\r\n\r\n- [ ] Task\r\n\r\nOriginal text.\r\n");
+  await launch(flow, { autosave: false }, "article.doc .katex");
+  await press("e", { ctrlKey: true });
+  await until(() => q(".ProseMirror p"), "the editor");
+  await act(async () => void ([...flow.host.querySelectorAll(".ProseMirror p")].find((p) => p.textContent === "Original text.")!.firstChild!.nodeValue = "Changed text."));
+  await until(() => q('[data-state="unsaved"]'), "the edit to register");
+  const seen = watchArticles();
+  await press("e", { ctrlKey: true });
+  await until(() => calls(flow, "save_doc").length, "the save");
+  await settle(200);
+  seen.stop();
+  expect(flow.disk.get(FILE)).toContain("Changed text.\r\n");
+  expect(seen.marked).toEqual(["true"]);
+  expect(seen.texts[0]).toContain("Changed text.");
+  // The box is where the written file has it.
+  expect(q("[data-task-offset]")?.dataset.taskOffset).toBe(String(flow.disk.get(FILE)!.indexOf("[ ]")));
 });

@@ -11,7 +11,8 @@ import { addOpenButtons, largeContent, type LargeContent } from "./largeView";
 import { NO_OPTIONS } from "./find";
 import type { FindState } from "./FindBar";
 import { renderMermaid } from "./renderDoc";
-import { anchorAt, scrollTopFor, type Anchor } from "./scrollAnchor";
+import { formulasPending, layOutAll, layOutBelow } from "./formulaLayout";
+import { anchorAt, headingsIn, scrollTopFor, type Anchor, type Place } from "./scrollAnchor";
 import { outlineDashes } from "./sidePanels";
 import { enableTaskBoxes } from "./taskBoxes";
 import { linkTarget } from "./svgLinks";
@@ -39,7 +40,7 @@ type Options = {
   editorReady: boolean;
   editorShown: { key: string; root: HTMLElement } | undefined;
   /** Where a reloaded document stays scrolled to. */
-  keepScroll: RefObject<number | undefined>;
+  keepScroll: RefObject<Place | undefined>;
   saveScrollSoon: () => void;
   openPath: (path: string, from?: number) => unknown;
   /** The task boxes can be ticked: the option is on and nothing else writes the document. */
@@ -77,8 +78,7 @@ export function useReadingView(o: Options) {
     if (!sc) return [];
     const base = sc.getBoundingClientRect().top - sc.scrollTop;
     if (source) return sourceEditor.current?.headingTops().map((top) => top - base) ?? [];
-    if (!root) return [];
-    return [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => h.getBoundingClientRect().top - base);
+    return root ? headingsIn(root, sc).tops : [];
   }
 
   /** The outline of the source: its headings down to level 4, by where each starts in the text. */
@@ -90,13 +90,37 @@ export function useReadingView(o: Options) {
   const currentAnchor = () => anchorAt(headingTops(), scroller.current?.scrollTop ?? 0, scroller.current?.scrollHeight ?? 0);
   function restoreAnchor() {
     const sc = scroller.current;
-    if (!sc || !pendingAnchor.current) return;
-    sc.scrollTop = scrollTopFor(pendingAnchor.current, headingTops(), sc.scrollHeight);
+    const root = article.current;
+    const anchor = pendingAnchor.current;
+    if (!sc || !anchor) return;
+    if (root && formulasPending(root)) {
+      const heading = "heading" in anchor ? headingsIn(root, sc).headings[anchor.heading] : undefined;
+      if (heading && "heading" in anchor) layOutBelow(root, heading, anchor.offset + sc.clientHeight);
+      // A share of the height is only right once everything is laid out.
+      else if (!("fraction" in anchor && !anchor.fraction)) layOutAll(root);
+    }
+    sc.scrollTop = scrollTopFor(anchor, headingTops(), sc.scrollHeight);
     pendingAnchor.current = undefined;
   }
 
-  /** True when the document shown next opens at its top; one that returns to a place further down is laid out whole first. */
-  const opensAtTop = () => !!tab && !currentEntry(tab).scroll && !keepScroll.current && !pendingAnchor.current;
+  /** Scrolls the document to `place`: by its anchor when it has one and its heading is still there. */
+  function goToPlace({ scroll, anchor }: Place) {
+    const sc = scroller.current;
+    const root = article.current;
+    if (sc && root && scroll) {
+      if (anchor && headingsIn(root, sc).headings[anchor.heading]?.textContent === anchor.text) {
+        pendingAnchor.current = anchor;
+        return restoreAnchor();
+      }
+      layOutAll(root);
+    }
+    sc?.scrollTo(0, scroll);
+  }
+
+  // The tab and document whose place was last returned to.
+  const placed = useRef<string>(undefined);
+  /** Whether the document shown next goes to a place of its own, so its formulas can wait; one shown again where it is is laid out whole. */
+  const returnsToPlace = () => !!tab && (!currentEntry(tab).scroll || !!keepScroll.current || !!pendingAnchor.current || placed.current !== entryKey);
 
   /** Opens the find bar, or focuses it again, with Replace shown for `replace`; a one-line selection becomes the query. */
   function openFind(replace = false) {
@@ -168,7 +192,8 @@ export function useReadingView(o: Options) {
   // Back in a tab, or switching tabs, returns to where that document was scrolled to.
   const entryKey = tab && doc ? `${tab.id}:${tab.index}:${doc.path}` : undefined;
   useLayoutEffect(() => {
-    if (tab && entryKey) scroller.current?.scrollTo(0, currentEntry(tab).scroll);
+    if (tab && entryKey) goToPlace(currentEntry(tab));
+    placed.current = entryKey;
     tabStrip.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [entryKey]);
 
@@ -191,7 +216,7 @@ export function useReadingView(o: Options) {
 
   // A reloaded document stays where it was scrolled to, also after its diagrams are drawn again.
   useLayoutEffect(() => {
-    if (keepScroll.current !== undefined) scroller.current?.scrollTo(0, keepScroll.current);
+    if (keepScroll.current) goToPlace(keepScroll.current);
   }, [doc]);
 
   // After each render of the document (new file, reload, edits or theme switch): diagrams, outline, word count.
@@ -206,7 +231,7 @@ export function useReadingView(o: Options) {
     }
     const stopWatchingImages = watchBrokenImages(root);
     renderMermaid(root, dark).finally(() => {
-      if (keepScroll.current !== undefined) scroller.current?.scrollTo(0, keepScroll.current);
+      if (keepScroll.current) goToPlace(keepScroll.current);
       keepScroll.current = undefined;
       setRendered((n) => n + 1);
     });
@@ -315,7 +340,7 @@ export function useReadingView(o: Options) {
     find,
     setFind,
     pendingAnchor,
-    opensAtTop,
+    returnsToPlace,
     currentAnchor,
     restoreAnchor,
     showSourceHeadings,

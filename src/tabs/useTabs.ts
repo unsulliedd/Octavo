@@ -1,4 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
+import { placeIn } from "@/reading/scrollAnchor";
 import { loadOpenWorkspace, loadTabs, save, tabsKey } from "@/settings/storage";
 import { currentEntry, go as goInTab, openTab, setScroll, shownTab, toStored, type Tabs } from "./tabs";
 
@@ -14,8 +15,8 @@ export function useTabs(scroller: RefObject<HTMLElement | null>) {
 
   /** Changes the tabs, first remembering where the shown document is scrolled to. */
   function changeTabs(fn: (s: Tabs) => Tabs) {
-    const top = scroller.current?.scrollTop;
-    setTabs((s) => fn(s.active !== undefined && top !== undefined ? setScroll(s, s.active, top) : s));
+    const place = scroller.current && placeIn(scroller.current);
+    setTabs((s) => fn(s.active !== undefined && place ? setScroll(s, s.active, place.scroll, place.anchor) : s));
   }
 
   const go = (step: number) => changeTabs((s) => goInTab(s, step));
@@ -25,8 +26,8 @@ export function useTabs(scroller: RefObject<HTMLElement | null>) {
   const saveScrollSoon = () => {
     clearTimeout(scrollSave.current);
     scrollSave.current = window.setTimeout(() => {
-      const top = scroller.current?.scrollTop;
-      if (top !== undefined) setTabs((s) => (s.active === undefined ? s : setScroll(s, s.active, top)));
+      const place = scroller.current && placeIn(scroller.current);
+      if (place) setTabs((s) => (s.active === undefined ? s : setScroll(s, s.active, place.scroll, place.anchor)));
     }, 400);
   };
 

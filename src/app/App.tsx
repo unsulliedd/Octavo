@@ -401,7 +401,6 @@ export default function App() {
               {doc && path && (
                 <DocumentColumn
                   doc={doc}
-                  draft={draft}
                   dark={dark}
                   source={source}
                   editing={editing}
@@ -410,7 +409,7 @@ export default function App() {
                   shownHtml={shownHtml}
                   prefs={prefs}
                   article={article}
-                  opensAtTop={reading.opensAtTop}
+                  returnsToPlace={reading.returnsToPlace}
                   onDocClick={reading.onDocClick}
                   onContextMenu={readingMenu.onContextMenu}
                   sourcePane={() => actions.sourcePaneProps(path, doc, draft)}

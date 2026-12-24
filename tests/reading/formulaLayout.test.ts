@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test } from "vitest";
-import { hasFormulas, layOutFormulas } from "@/reading/formulaLayout";
+import { formulasPending, hasFormulas, layOutAll, layOutBelow, layOutFormulas } from "@/reading/formulaLayout";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -41,4 +41,34 @@ test("a document that is closed meanwhile stops", async () => {
   const start = performance.now();
   await done;
   expect(performance.now() - start).toBeLessThan(1000);
+});
+
+test("below a heading only what a place needs is laid out", () => {
+  const root = article(100);
+  // Every block is 10px tall.
+  [...root.children].forEach((el, i) => (el.getBoundingClientRect = () => new DOMRect(0, i * 10, 100, 10)));
+  const at = 50 * 4;
+  layOutBelow(root, root.children[at], 200);
+  const styled = [...root.children].flatMap((el, i) => (el.hasAttribute("style") ? [i] : []));
+  expect(styled[0]).toBe(at + 1);
+  expect(styled[styled.length - 1] * 10).toBeGreaterThanOrEqual(at * 10 + 200);
+  expect(styled[styled.length - 1]).toBeLessThan(at + 40);
+  expect(formulasPending(root)).toBe(true);
+});
+
+test("a heading inside a quote counts from the quote on", () => {
+  const root = article(1);
+  root.insertAdjacentHTML("afterbegin", "<blockquote><h2>Quoted</h2></blockquote>");
+  layOutBelow(root, root.querySelector("blockquote h2")!, 100);
+  expect([...root.querySelectorAll("[style]")].map((el) => el.className || el.tagName)).toEqual(["P", "katex-display"]);
+});
+
+test("laying out everything at once ends the steps", async () => {
+  const root = article(1000);
+  const html = root.innerHTML;
+  const done = layOutFormulas(root);
+  layOutAll(root);
+  await done;
+  expect(formulasPending(root)).toBe(false);
+  expect(root.innerHTML).toBe(html);
 });

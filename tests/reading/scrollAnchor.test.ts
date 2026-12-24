@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { expect, test } from "vitest";
-import { anchorAt, scrollTopFor } from "@/reading/scrollAnchor";
+import { anchorAt, isAnchor, placeIn, scrollTopFor } from "@/reading/scrollAnchor";
 
 test("the anchor is the last heading at or above the top, and the distance below it", () => {
   expect(anchorAt([0, 500, 1200], 800, 3000)).toEqual({ heading: 1, offset: 300 });
@@ -19,4 +20,19 @@ test("the other view scrolls to the same heading, offset alike", () => {
   // The other view has fewer headings (one was deleted while editing): use the last one there is.
   expect(scrollTopFor({ heading: 3, offset: 10 }, [0, 400], 1000)).toBe(410);
   expect(scrollTopFor({ heading: 0, offset: 10 }, [], 1000)).toBe(0);
+});
+
+test("a place holds the heading it is under, only in a document with formulas", () => {
+  const scroller = document.createElement("main");
+  scroller.innerHTML = '<article class="doc"><h2>One</h2><p>a</p><h2>Two</h2><p><span class="katex">x</span></p></article>';
+  scroller.scrollTop = 700;
+  [...scroller.querySelectorAll("h2")].forEach((h, i) => (h.getBoundingClientRect = () => new DOMRect(0, i * 500 - 700, 0, 0)));
+  expect(placeIn(scroller)).toEqual({ scroll: 700, anchor: { heading: 1, offset: 200, text: "Two" } });
+  scroller.querySelector(".katex")!.remove();
+  expect(placeIn(scroller)).toEqual({ scroll: 700 });
+});
+
+test("a stored anchor needs all its parts", () => {
+  expect(isAnchor({ heading: 1, offset: 20, text: "Two" })).toBe(true);
+  for (const junk of [undefined, null, "x", {}, { heading: 1, offset: 20 }, { heading: "1", offset: 20, text: "" }]) expect(isAnchor(junk)).toBe(false);
 });
